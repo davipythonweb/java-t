@@ -13,17 +13,27 @@ public class CotacaoController {
 
     private final RestTemplate restTemplate = new RestTemplate();
 
-    // Rota final: GET /api/cotacao/{moeda}
     @GetMapping("/{moeda}")
     public ResponseEntity<String> getCotacaoAtual(@PathVariable String moeda) {
-        String url = "https://awesomeapi.com.br" + moeda + "-BRL";
-        return ResponseEntity.ok(restTemplate.getForObject(url, String.class));
+        try {
+            String url = "https://awesomeapi.com.br" + moeda.toUpperCase() + "-BRL";
+            String resposta = restTemplate.getForObject(url, String.class);
+            return ResponseEntity.ok(resposta);
+        } catch (Exception e) {
+            e.printStackTrace(); // Imprime o erro exato no terminal do Codespaces
+            return ResponseEntity.status(500).body("{\"erro\": \"" + e.getMessage() + "\"}");
+        }
     }
 
-    // Rota final: GET /api/cotacao/historico/{moeda}
     @GetMapping("/historico/{moeda}")
     public ResponseEntity<String> getHistorico5Anos(@PathVariable String moeda) {
-        String url = "https://awesomeapi.com.br" + moeda + "-BRL/1825";
-        return ResponseEntity.ok(restTemplate.getForObject(url, String.class));
+        try {
+            String url = "https://awesomeapi.com.br" + moeda.toUpperCase() + "-BRL/1825";
+            String resposta = restTemplate.getForObject(url, String.class);
+            return ResponseEntity.ok(resposta);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(500).body("{\"erro\": \"" + e.getMessage() + "\"}");
+        }
     }
 }
