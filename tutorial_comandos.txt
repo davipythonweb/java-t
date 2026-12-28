@@ -25,4 +25,4 @@ Rodar projeto com Spring-Boot ( rodar dentro da pasta do projeto):
 
 - funcional
 
-possivel atualização
+possivel atualização de credenciais para testes.
