@@ -1,10 +1,207 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <title>Início</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Cotações</title>
+    <link href="https://jsdelivr.net" rel="stylesheet">
+    <script src="https://jsdelivr.net"></script>
 </head>
-<body>
-    <h1>Login realizado com sucesso!</h1>
+<body class="bg-light">
+
+<div class="container py-4">
+    <h3 class="mb-4 fw-bold text-dark">Monitor de Câmbio (5 Anos)</h3>
+
+    <!-- Controles: Radio + Botão Success -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex gap-4">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="moeda" id="radioUsd" value="USD" checked>
+                    <label class="form-check-label fw-semibold" for="radioUsd">🇺🇸 Dólar (USD)</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="moeda" id="radioEur" value="EUR">
+                    <label class="form-check-label fw-semibold" for="radioEur">🇪🇺 Euro (EUR)</label>
+                </div>
+            </div>
+
+            <button id="btnVerificar" class="btn btn-success px-4 fw-semibold" onclick="consultarCotacao()">
+                Verificar Cotação
+            </button>
+        </div>
+    </div>
+
+    <!-- Card de Resultado Lado a Lado -->
+    <div id="cardResultado" class="card shadow-sm mb-4 border-success d-none">
+        <div class="card-body">
+            <div class="row text-center align-items-center">
+                <div class="col-md-5">
+                    <span class="text-muted small text-uppercase">Valor em Real (BRL)</span>
+                    <h2 id="valorBrl" class="fw-bold text-success mb-0">R$ 0,00</h2>
+                </div>
+                <div class="col-md-2 my-2 my-md-0">
+                    <span class="badge bg-secondary fs-6">=</span>
+                </div>
+                <div class="col-md-5">
+                    <span id="labelMoedaEstrangeira" class="text-muted small text-uppercase">Moeda Selecionada</span>
+                    <h2 id="valorEstrangeiro" class="fw-bold text-dark mb-0">$ 1,00</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gráfico de 5 Anos + Histórico de Consultas -->
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-semibold">Variação nos Últimos 5 Anos (USD vs EUR)</div>
+                <div class="card-body">
+                    <canvas id="graficoMoedas" height="140"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">Histórico de Consultas</span>
+                    <button class="btn btn-sm btn-outline-danger" onclick="limparHistorico()">Limpar</button>
+                </div>
+                <ul id="listaHistorico" class="list-group list-group-flush small" style="max-height: 320px; overflow-y: auto;">
+                    <li class="list-group-item text-muted text-center py-4">Nenhuma consulta realizada ainda.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let chartInstance = null;
+
+    // 1. Consulta a cotação selecionada no backend Java
+    async function consultarCotacao() {
+        const moeda = document.querySelector('input[name="moeda"]:checked').value;
+        const btn = document.getElementById('btnVerificar');
+        btn.disabled = true;
+        btn.innerText = 'Consultando...';
+
+        try {
+            const resp = await fetch(`/api/cotacao/${moeda}`);
+            const data = await resp.json();
+            const info = data[`${moeda}BRL`];
+            const valor = parseFloat(info.bid);
+
+            const formatadoBrl = valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            const simbolo = moeda === 'USD' ? 'US$ 1,00' : '€ 1,00';
+
+            document.getElementById('valorBrl').innerText = formatadoBrl;
+            document.getElementById('labelMoedaEstrangeira').innerText = moeda === 'USD' ? 'Dólar Americano (USD)' : 'Euro (EUR)';
+            document.getElementById('valorEstrangeiro').innerText = simbolo;
+            document.getElementById('cardResultado').classList.remove('d-none');
+
+            salvarNoHistorico(moeda, formatadoBrl);
+        } catch (err) {
+            alert('Erro ao buscar cotação. Verifique sua conexão.');
+        } finally {
+            btn.disabled = false;
+            btn.innerText = 'Verificar Cotação';
+        }
+    }
+
+    // 2. Gerencia o histórico no localStorage
+    function salvarNoHistorico(moeda, valorFormatado) {
+        const agora = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+        const historico = JSON.parse(localStorage.getItem('historico_cotacoes') || '[]');
+        historico.unshift({ moeda, valorFormatado, agora });
+        localStorage.setItem('historico_cotacoes', JSON.stringify(historico.slice(0, 20)));
+        renderizarHistorico();
+    }
+
+    function renderizarHistorico() {
+        const lista = document.getElementById('listaHistorico');
+        const historico = JSON.parse(localStorage.getItem('historico_cotacoes') || '[]');
+
+        if (historico.length === 0) {
+            lista.innerHTML = '<li class="list-group-item text-muted text-center py-4">Nenhuma consulta realizada ainda.</li>';
+            return;
+        }
+
+        lista.innerHTML = historico.map(item => `
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="badge ${item.moeda === 'USD' ? 'bg-primary' : 'bg-warning text-dark'} me-2">${item.moeda}</span>
+                    <strong>${item.valorFormatado}</strong>
+                </div>
+                <span class="text-muted" style="font-size: 0.75rem;">${item.agora}</span>
+            </li>
+        `).join('');
+    }
+
+    function limparHistorico() {
+        localStorage.removeItem('historico_cotacoes');
+        renderizarHistorico();
+    }
+
+    // 3. Carrega os dados de 5 anos de USD e EUR em paralelo para o gráfico
+    async function carregarGrafico5Anos() {
+        try {
+            const [resUsd, resEur] = await Promise.all([
+                fetch('/api/cotacao/historico/USD').then(r => r.json()),
+                fetch('/api/cotacao/historico/EUR').then(r => r.json())
+            ]);
+
+            // A API retorna do mais recente para o mais antigo; invertemos e pegamos 1 ponto a cada 15 dias para limpar o gráfico
+            const usdFiltrado = resUsd.reverse().filter((_, i) => i % 15 === 0);
+            const eurFiltrado = resEur.reverse().filter((_, i) => i % 15 === 0);
+
+            const labels = usdFiltrado.map(item => {
+                const d = new Date(parseInt(item.timestamp) * 1000);
+                return d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' });
+            });
+
+            const ctx = document.getElementById('graficoMoedas').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Dólar (USD)',
+                            data: usdFiltrado.map(item => parseFloat(item.bid)),
+                            borderColor: '#0d6efd',
+                            backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            tension: 0.2
+                        },
+                        {
+                            label: 'Euro (EUR)',
+                            data: eurFiltrado.map(item => parseFloat(item.bid)),
+                            borderColor: '#198754',
+                            backgroundColor: 'rgba(25, 135, 84, 0.1)',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            tension: 0.2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { ticks: { callback: val => 'R$ ' + val.toFixed(2) } }
+                    }
+                }
+            });
+        } catch (e) {
+            console.error('Erro ao carregar gráfico histórico:', e);
+        }
+    }
+
+    // Inicializa ao abrir a página
+    renderizarHistorico();
+    carregarGrafico5Anos();
+</script>
 </body>
 </html>
